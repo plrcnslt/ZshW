@@ -393,6 +393,36 @@ const TasksPage: React.FC = () => {
     return matchesSearch && matchesFilter;
   });
 
+  // Helper function: Get tasks assigned to current service provider that have no response yet
+  const getUnrespondedAssignedTasks = () => {
+    if (!currentUserProfile || userRole !== "service_provider") return [];
+
+    return tasks.filter((task) => {
+      // Task must be assigned to current user
+      const isAssignedToMe = task.assigned_to === currentUserProfile.id;
+      if (!isAssignedToMe) return false;
+
+      // Task must NOT have a response from current user
+      const hasResponse = taskResponses.some(
+        (response) =>
+          response.task_id === task.id &&
+          response.provider_id === currentUserProfile.id
+      );
+
+      return !hasResponse;
+    });
+  };
+
+  // Helper function: Check if a task has a response from current user
+  const getTaskResponse = (taskId: string) => {
+    if (!currentUserProfile) return null;
+    return taskResponses.find(
+      (response) =>
+        response.task_id === taskId &&
+        response.provider_id === currentUserProfile.id
+    );
+  };
+
   // Calculate dashboard stats
   const stats = {
     open: tasks.filter((t) => t.status !== "completed").length,
@@ -1148,68 +1178,184 @@ const TasksPage: React.FC = () => {
           {/* To do List Tab */}
           <TabsContent value="todo-list" className="space-y-6">
             {userRole === "service_provider" ? (
-              // Service Provider View - Show their todos
+              // Service Provider View - Show unresponded tasks and accepted tasks
               <>
-                <div className="flex items-center gap-3 mb-4">
-                  <CheckSquare className="h-6 w-6 text-sheraton-gold" />
-                  <div>
-                    <h2 className="text-2xl font-bold text-sheraton-navy">Your Tasks</h2>
-                    <p className="text-sm text-gray-600">Tasks you've accepted - manage your workload</p>
+                {/* SECTION 1: AWAITING YOUR RESPONSE */}
+                <div>
+                  <div className="flex items-center gap-3 mb-4">
+                    <AlertCircle className="h-6 w-6 text-orange-500" />
+                    <div>
+                      <h2 className="text-2xl font-bold text-sheraton-navy">Awaiting Your Response</h2>
+                      <p className="text-sm text-gray-600">Tasks assigned to you - accept, decline, or propose</p>
+                    </div>
                   </div>
-                </div>
 
-                {/* Filter by status */}
-                <div className="flex gap-2">
-                  <Select value={filterStatus} onValueChange={setFilterStatus}>
-                    <SelectTrigger className="w-40 border-gray-200">
-                      <Filter className="h-4 w-4 mr-2" />
-                      <SelectValue placeholder="Filter" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Status</SelectItem>
-                      <SelectItem value="pending">Pending</SelectItem>
-                      <SelectItem value="in_progress">In Progress</SelectItem>
-                      <SelectItem value="completed">Completed</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                  {/* Unresponded Tasks Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {getUnrespondedAssignedTasks().map((task) => (
+                      <Card
+                        key={task.id}
+                        className="border-2 border-orange-200 bg-orange-50 hover:shadow-lg transition-shadow overflow-hidden"
+                      >
+                        <CardContent className="p-6">
+                          {/* Header */}
+                          <div className="flex items-start justify-between mb-4 pb-4 border-b border-orange-200">
+                            <div className="flex items-start gap-3 flex-1">
+                              <div className="p-2 bg-white rounded-lg flex-shrink-0">
+                                {getStatusIcon(task.status)}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-xs font-semibold text-sheraton-gold uppercase tracking-wide mb-1">
+                                  {task.id}
+                                </p>
+                                <h3 className="font-semibold text-sheraton-navy line-clamp-2">
+                                  {task.title}
+                                </h3>
+                              </div>
+                            </div>
+                            <Badge className={getPriorityColor(task.priority)}>
+                              {task.priority}
+                            </Badge>
+                          </div>
 
-                {/* Todo Items Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {todoItems
-                    .filter((todo) => filterStatus === "all" || todo.status === filterStatus)
-                    .map((todo) => (
-                      <TodoItem
-                        key={todo.id}
-                        todo={todo}
-                        onStatusChange={() => {
-                          // Reload todos
-                          if (currentUserProfile) {
-                            supabase
-                              .from("todo_list")
-                              .select("*")
-                              .eq("provider_id", currentUserProfile.id)
-                              .order("created_at", { ascending: false })
-                              .then(({ data }) => setTodoItems(data || []));
-                          }
-                        }}
-                      />
+                          {/* Description */}
+                          <p className="text-sm text-gray-700 line-clamp-2 mb-4">
+                            {task.description}
+                          </p>
+
+                          {/* Details */}
+                          <div className="grid grid-cols-2 gap-3 mb-4">
+                            {task.due_date && (
+                              <div className="p-2 bg-white rounded border border-orange-200">
+                                <p className="text-xs text-gray-500 font-semibold mb-1">DUE</p>
+                                <p className="text-sm font-semibold text-gray-700">
+                                  {new Date(task.due_date).toLocaleDateString()}
+                                </p>
+                              </div>
+                            )}
+                            {task.budget && (
+                              <div className="p-2 bg-white rounded border border-orange-200">
+                                <p className="text-xs text-gray-500 font-semibold mb-1">BUDGET</p>
+                                <p className="text-sm font-semibold text-green-700">
+                                  ${task.budget.toFixed(2)}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Attachments if any */}
+                          {taskAttachments.get(task.id) && taskAttachments.get(task.id)!.length > 0 && (
+                            <div className="mb-4 p-3 bg-white rounded border border-orange-200">
+                              <p className="text-xs font-semibold text-gray-600 mb-2">ATTACHMENTS</p>
+                              <div className="space-y-1">
+                                {taskAttachments.get(task.id)!.map((attachment) => (
+                                  <a
+                                    key={attachment.id}
+                                    href={attachment.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs text-sheraton-gold hover:underline block truncate"
+                                    title={attachment.name}
+                                  >
+                                    📎 {attachment.name}
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Action Button */}
+                          <Button
+                            onClick={() => {
+                              setSelectedTaskForResponse(task);
+                              setShowResponseModal(true);
+                            }}
+                            className="w-full sheraton-gradient text-white"
+                          >
+                            <AlertCircle className="h-4 w-4 mr-2" />
+                            Respond to Task
+                          </Button>
+                        </CardContent>
+                      </Card>
                     ))}
+                  </div>
+
+                  {getUnrespondedAssignedTasks().length === 0 && (
+                    <Card className="border-2 border-dashed border-orange-300 bg-orange-50/50">
+                      <CardContent className="p-8 text-center">
+                        <AlertCircle className="h-12 w-12 text-orange-400 mx-auto mb-4 opacity-50" />
+                        <p className="text-gray-600">No tasks awaiting your response</p>
+                      </CardContent>
+                    </Card>
+                  )}
                 </div>
 
-                {todoItems.length === 0 && (
-                  <Card className="border-2 border-dashed border-sheraton-gold bg-sheraton-cream">
-                    <CardContent className="p-12 text-center">
-                      <div className="flex justify-center mb-6">
-                        <CheckSquare className="h-16 w-16 text-sheraton-gold opacity-40" />
-                      </div>
-                      <h3 className="text-xl font-semibold text-sheraton-navy mb-2">No tasks yet</h3>
-                      <p className="text-muted-foreground mb-6 max-w-sm mx-auto">
-                        When you accept a task, it will appear here for you to manage
-                      </p>
-                    </CardContent>
-                  </Card>
-                )}
+                {/* DIVIDER */}
+                <div className="border-t-2 border-gray-200 my-8 pt-8"></div>
+
+                {/* SECTION 2: YOUR ACCEPTED TASKS */}
+                <div>
+                  <div className="flex items-center gap-3 mb-4">
+                    <CheckSquare className="h-6 w-6 text-sheraton-gold" />
+                    <div>
+                      <h2 className="text-2xl font-bold text-sheraton-navy">Your Accepted Tasks</h2>
+                      <p className="text-sm text-gray-600">Tasks you've accepted - manage your workload</p>
+                    </div>
+                  </div>
+
+                  {/* Filter by status */}
+                  <div className="flex gap-2 mb-4">
+                    <Select value={filterStatus} onValueChange={setFilterStatus}>
+                      <SelectTrigger className="w-40 border-gray-200">
+                        <Filter className="h-4 w-4 mr-2" />
+                        <SelectValue placeholder="Filter" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Status</SelectItem>
+                        <SelectItem value="pending">Pending</SelectItem>
+                        <SelectItem value="in_progress">In Progress</SelectItem>
+                        <SelectItem value="completed">Completed</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Todo Items Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {todoItems
+                      .filter((todo) => filterStatus === "all" || todo.status === filterStatus)
+                      .map((todo) => (
+                        <TodoItem
+                          key={todo.id}
+                          todo={todo}
+                          onStatusChange={() => {
+                            // Reload todos
+                            if (currentUserProfile) {
+                              supabase
+                                .from("todo_list")
+                                .select("*")
+                                .eq("provider_id", currentUserProfile.id)
+                                .order("created_at", { ascending: false })
+                                .then(({ data }) => setTodoItems(data || []));
+                            }
+                          }}
+                        />
+                      ))}
+                  </div>
+
+                  {todoItems.length === 0 && (
+                    <Card className="border-2 border-dashed border-sheraton-gold bg-sheraton-cream">
+                      <CardContent className="p-12 text-center">
+                        <div className="flex justify-center mb-6">
+                          <CheckSquare className="h-16 w-16 text-sheraton-gold opacity-40" />
+                        </div>
+                        <h3 className="text-xl font-semibold text-sheraton-navy mb-2">No accepted tasks yet</h3>
+                        <p className="text-muted-foreground mb-6 max-w-sm mx-auto">
+                          When you accept a task from the section above, it will appear here for you to manage
+                        </p>
+                      </CardContent>
+                    </Card>
+                  )}
+                </div>
               </>
             ) : (
               // Manager View - Show created tasks
@@ -1263,6 +1409,64 @@ const TasksPage: React.FC = () => {
                     </Button>
                   </div>
                 </div>
+
+                {/* PENDING PROPOSALS SECTION - Manager View */}
+                {taskProposals.some((p) => p.status === "pending") && (
+                  <div className="space-y-4 my-8">
+                    <div className="flex items-center gap-3">
+                      <MessageSquare className="h-6 w-6 text-blue-600" />
+                      <div>
+                        <h2 className="text-2xl font-bold text-sheraton-navy">Pending Proposals</h2>
+                        <p className="text-sm text-gray-600">
+                          {taskProposals.filter((p) => p.status === "pending").length} proposal(s) awaiting your review
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      {taskProposals
+                        .filter((p) => p.status === "pending")
+                        .map((proposal) => {
+                          const task = tasks.find((t) => t.id === proposal.task_id);
+                          const provider = currentUserProfile?.id === proposal.provider_id
+                            ? currentUserProfile
+                            : null; // Note: May need to load provider details
+
+                          return (
+                            <ManagerProposalReview
+                              key={proposal.id}
+                              proposal={proposal}
+                              taskTitle={task?.title || "Unknown Task"}
+                              providerName={task?.assignee_name || "Unknown Provider"}
+                              onProposalUpdated={() => {
+                                // Reload proposals
+                                supabase
+                                  .from("task_proposals")
+                                  .select("*")
+                                  .order("created_at", { ascending: false })
+                                  .then(({ data }) => setTaskProposals(data || []));
+
+                                // Reload todos in case one was created
+                                if (currentUserProfile) {
+                                  supabase
+                                    .from("todo_list")
+                                    .select("*")
+                                    .eq("provider_id", proposal.provider_id)
+                                    .order("created_at", { ascending: false })
+                                    .then(({ data }) => setTodoItems(data || []));
+                                }
+                              }}
+                            />
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+
+                {/* DIVIDER */}
+                {taskProposals.some((p) => p.status === "pending") && (
+                  <div className="border-t-2 border-gray-200 my-8"></div>
+                )}
 
                 {/* Tasks Display */}
             <div
@@ -1526,6 +1730,41 @@ const TasksPage: React.FC = () => {
             )}
           </TabsContent>
         </Tabs>
+
+        {/* Task Response Modal */}
+        {selectedTaskForResponse && (
+          <TaskResponseModal
+            isOpen={showResponseModal}
+            task={selectedTaskForResponse}
+            currentUserProfile={currentUserProfile}
+            onClose={() => {
+              setShowResponseModal(false);
+              setSelectedTaskForResponse(null);
+            }}
+            onResponse={() => {
+              // Reload task responses and refresh data
+              supabase
+                .from("task_responses")
+                .select("*")
+                .order("created_at", { ascending: false })
+                .then(({ data }) => setTaskResponses(data || []));
+
+              // Reload todos in case one was created
+              if (currentUserProfile) {
+                supabase
+                  .from("todo_list")
+                  .select("*")
+                  .eq("provider_id", currentUserProfile.id)
+                  .order("created_at", { ascending: false })
+                  .then(({ data }) => setTodoItems(data || []));
+              }
+
+              // Close modal and reset
+              setShowResponseModal(false);
+              setSelectedTaskForResponse(null);
+            }}
+          />
+        )}
       </div>
     </div>
   );
