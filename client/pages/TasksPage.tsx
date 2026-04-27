@@ -1732,16 +1732,17 @@ const TasksPage: React.FC = () => {
         </Tabs>
 
         {/* Task Response Modal */}
-        {selectedTaskForResponse && (
+        {selectedTaskForResponse && currentUserProfile && (
           <TaskResponseModal
             isOpen={showResponseModal}
             task={selectedTaskForResponse}
-            currentUserProfile={currentUserProfile}
+            providerId={currentUserProfile.id}
+            providerName={`${currentUserProfile.first_name} ${currentUserProfile.last_name}`}
             onClose={() => {
               setShowResponseModal(false);
               setSelectedTaskForResponse(null);
             }}
-            onResponse={() => {
+            onResponseSubmitted={() => {
               // Reload task responses and refresh data
               supabase
                 .from("task_responses")
