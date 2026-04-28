@@ -134,7 +134,21 @@ const TasksPage: React.FC = () => {
   useEffect(() => {
     const newTab = getTabFromPath();
     setActiveTab(newTab);
+    // Reset filter when switching tabs
+    setFilterStatus("all");
   }, [location.pathname]);
+
+  // Load todos whenever currentUserProfile changes
+  useEffect(() => {
+    if (currentUserProfile && userRole === "service_provider") {
+      supabase
+        .from("todo_list")
+        .select("*")
+        .eq("provider_id", currentUserProfile.id)
+        .order("created_at", { ascending: false })
+        .then(({ data }) => setTodoItems(data || []));
+    }
+  }, [currentUserProfile, userRole]);
 
   // Subscribe to real-time updates for task responses, proposals, and todos
   useEffect(() => {
@@ -180,19 +194,21 @@ const TasksPage: React.FC = () => {
       )
       .subscribe();
 
-    // Subscribe to todo list
-    const todosSubscription = supabase
-      .channel("todo_list")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "todo_list",
-          filter: currentUserProfile ? `provider_id=eq.${currentUserProfile.id}` : undefined,
-        },
-        () => {
-          if (currentUserProfile) {
+    // Subscribe to todo list changes
+    let todosSubscription: any = null;
+    if (currentUserProfile && userRole === "service_provider") {
+      todosSubscription = supabase
+        .channel(`todo_list_${currentUserProfile.id}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "todo_list",
+            filter: `provider_id=eq.${currentUserProfile.id}`,
+          },
+          () => {
+            // Reload todos when any change occurs
             supabase
               .from("todo_list")
               .select("*")
@@ -200,16 +216,16 @@ const TasksPage: React.FC = () => {
               .order("created_at", { ascending: false })
               .then(({ data }) => setTodoItems(data || []));
           }
-        }
-      )
-      .subscribe();
+        )
+        .subscribe();
+    }
 
     return () => {
-      responsesSubscription.unsubscribe();
-      proposalsSubscription.unsubscribe();
-      todosSubscription.unsubscribe();
+      responsesSubscription?.unsubscribe();
+      proposalsSubscription?.unsubscribe();
+      todosSubscription?.unsubscribe();
     };
-  }, [currentUserProfile]);
+  }, [currentUserProfile, userRole]);
 
   const handleTabChange = (tab: string) => {
     setActiveTab(tab);
