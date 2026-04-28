@@ -220,6 +220,40 @@ export const TodoItem: React.FC<TodoItemProps> = ({
           </div>
         )}
 
+        {/* Attachments Section */}
+        {todo.attachments && Array.isArray(todo.attachments) && todo.attachments.length > 0 && (
+          <div className="p-3 bg-blue-50/50 rounded border border-blue-200">
+            <p className="text-xs font-semibold text-gray-600 uppercase mb-2">
+              📎 Attachments ({todo.attachments.length})
+            </p>
+            <div className="space-y-1">
+              {todo.attachments.map((attachment: any, index: number) => (
+                <div key={index} className="text-sm">
+                  {typeof attachment === "string" ? (
+                    <a
+                      href={attachment}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sheraton-gold hover:underline break-all line-clamp-1"
+                    >
+                      {attachment.split("/").pop() || "Attachment"}
+                    </a>
+                  ) : attachment?.name ? (
+                    <a
+                      href={attachment.url || attachment}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sheraton-gold hover:underline break-all line-clamp-1"
+                    >
+                      {attachment.name}
+                    </a>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Status Update Section */}
         <div className="pt-4 border-t border-gray-200">
           <p className="text-sm font-semibold text-gray-700 mb-3">
