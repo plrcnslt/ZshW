@@ -49,6 +49,7 @@ import AttachmentList from "../components/AttachmentList";
 import { useFileUpload } from "../hooks/useFileUpload";
 import TaskResponseModal from "../components/TaskResponseModal";
 import ManagerProposalReview from "../components/ManagerProposalReview";
+import ServiceProviderProposalReview from "../components/ServiceProviderProposalReview";
 import TodoItem from "../components/TodoItem";
 import TaskChat from "../components/TaskChat";
 
@@ -437,6 +438,19 @@ const TasksPage: React.FC = () => {
         response.task_id === taskId &&
         response.provider_id === currentUserProfile.id
     );
+  };
+
+  // Helper function: Get pending proposals for current service provider
+  const getPendingProposalsForProvider = () => {
+    if (!currentUserProfile || userRole !== "service_provider") return [];
+
+    return taskProposals.filter((proposal) => {
+      // Only proposals sent to this provider
+      const isForMe = proposal.provider_id === currentUserProfile.id;
+      // Only pending or counter-proposed (active negotiation)
+      const isActive = proposal.status === "pending" || proposal.status === "counter_proposed";
+      return isForMe && isActive;
+    });
   };
 
   // Calculate dashboard stats
@@ -1308,6 +1322,59 @@ const TasksPage: React.FC = () => {
 
                 {/* DIVIDER */}
                 <div className="border-t-2 border-gray-200 my-8 pt-8"></div>
+
+                {/* SECTION 1B: PENDING PROPOSALS & NEGOTIATIONS */}
+                {getPendingProposalsForProvider().length > 0 && (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-3">
+                      <MessageSquare className="h-6 w-6 text-blue-600" />
+                      <div>
+                        <h2 className="text-2xl font-bold text-sheraton-navy">
+                          Proposal Responses & Negotiations
+                        </h2>
+                        <p className="text-sm text-gray-600">
+                          Manager responses to your proposals - review and respond
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                      {getPendingProposalsForProvider().map((proposal) => {
+                        const task = tasks.find((t) => t.id === proposal.task_id);
+
+                        return (
+                          <ServiceProviderProposalReview
+                            key={proposal.id}
+                            proposal={proposal}
+                            taskTitle={task?.title || "Unknown Task"}
+                            managerName="Manager"
+                            onProposalUpdated={() => {
+                              // Reload proposals
+                              supabase
+                                .from("task_proposals")
+                                .select("*")
+                                .order("created_at", { ascending: false })
+                                .then(({ data }) => setTaskProposals(data || []));
+
+                              // Reload todos in case one was created
+                              if (currentUserProfile) {
+                                supabase
+                                  .from("todo_list")
+                                  .select("*")
+                                  .eq("provider_id", currentUserProfile.id)
+                                  .order("created_at", { ascending: false })
+                                  .then(({ data }) => setTodoItems(data || []));
+                              }
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    {/* DIVIDER */}
+                    <div className="border-t-2 border-gray-200 my-8"></div>
+                  </div>
+                )}
 
                 {/* SECTION 2: YOUR ACCEPTED TASKS */}
                 <div>
